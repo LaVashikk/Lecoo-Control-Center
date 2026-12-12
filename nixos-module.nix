@@ -14,6 +14,20 @@ in
         and {command}`lecoo-ctrl` binaries.
       '';
     };
+
+    extraArgs = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [ ];
+      example = [
+        "--profile"
+        "N161A"
+      ];
+      description = ''
+        Extra arguments passed to {command}`lecoo-ec-daemon`, for example
+        `--profile <id>` to force a board profile on a board that is not
+        detected automatically.
+      '';
+    };
   };
 
   config = lib.mkIf cfg.enable {
@@ -34,7 +48,9 @@ in
 
       serviceConfig = {
         Type = "simple";
-        ExecStart = "${cfg.package}/bin/lecoo-ec-daemon";
+        ExecStart = "${cfg.package}/bin/lecoo-ec-daemon${
+          lib.optionalString (cfg.extraArgs != [ ]) (" " + lib.escapeShellArgs cfg.extraArgs)
+        }";
 
         Restart = "on-failure";
         RestartSec = "5s";
