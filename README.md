@@ -41,7 +41,7 @@ This software is primarily developed and tested on the Lecoo Pro 14 (Lecoo N155)
 | Lecoo Pro 14 Amd (H255) | N155A | IT5571-07 | Confirmed Working |
 | Lecoo Pro 14 Intel (Core Ultra 5) | N155D | IT5570-02 | Working |
 | Lecoo Pro 14 Intel (i5-13420H) | N155C | IT5570? | Probably Working |
-| Lecoo Pro 16 / N161A | N161A | IT5570-02 | Keyboard Backlight Only |
+| Lecoo Air 16 | N161A | IT5570-02 | Partial: Charge Control, Battery Info, Keyboard Backlight |
 
 **Note:** This software might theoretically work on other Emdoor-based laptops utilizing the ITE IT5570 or IT8987 Embedded Controllers, as the daemon includes basic HRAM offset auto-detection.
 
@@ -100,7 +100,8 @@ Here are the primary commands for `lecoo-ctrl`:
       * *Example:* `lecoo-ctrl power perf`
   * `lecoo-ctrl charge <full|high|balanced|lifespan|desk>` - Set battery charging thresholds (FlexiCharger).
       * *Example:* `lecoo-ctrl charge desk` (Limits charging to 40-50% for permanent AC usage).
-      * Run `lecoo-ctrl charge` without arguments to view the current limit and battery capacity.
+      * Run `lecoo-ctrl charge` without arguments to view the current limit and charge level.
+  * `lecoo-ctrl battery` - Display battery health, capacity, power draw and cycle count.
 
 ### Thermal Control
 
@@ -132,7 +133,9 @@ Developers of third-party GUIs are welcome to submit a Pull Request to list thei
 
 | Project | Author | Platform | Tech Stack | Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| *[Submit your GUI](https://github.com/LaVashikk/Lecoo-Control-Center/pulls)* | — | Windows / Linux | — | Open a PR to add your GUI frontend. Because im lazy do it myself ;p |
+| [Lecoo Control Panel QML](https://github.com/Yorukazeh/Lecoo-Control-Panel-QML) | [Yorukazeh](https://github.com/Yorukazeh) | Windows / Linux | Rust / Qt 6 / QML | An easy-to-use interface built with QML. |
+| [Lecoo Panel](https://github.com/Kip-21/Lecoo-Panel) | [Kip-21](https://github.com/Kip-21) | Windows | C# / WinForms | Preview for `lecoo-ctrl` v0.6.0 (N155A). |
+| *[Submit your GUI](https://github.com/LaVashikk/Lecoo-Control-Center/pulls)* | - | Windows / Linux | - | Open a PR to add your GUI frontend. Because im lazy do it myself ;p |
 
 ## Telemetry & Data Collection
 

@@ -26,10 +26,10 @@ pub struct EcDevice {
     /// Mutex wraps the low-level I/O backend.
     /// Locking it ensures atomic multi-step Super I/O transactions,
     /// preventing thread race conditions during Index/Data port writes.
-    io: Mutex<RawPortIo>,
+    io:          Mutex<RawPortIo>,
     /// Selected profile for runtime
     pub profile: &'static BoardProfile,
-    pub rt: EcRuntime,
+    pub rt:      EcRuntime,
 }
 
 impl EcDevice {
@@ -133,6 +133,14 @@ impl EcDevice {
         self.with_batch(|b| b.read(addr))
     }
 
+    pub fn read_u16_le(&self, addr: Addr) -> Result<u16> {
+        self.with_batch(|b| b.read_u16_le(addr))
+    }
+
+    pub fn read_u16_be(&self, addr: Addr) -> Result<u16> {
+        self.with_batch(|b| b.read_u16_be(addr))
+    }
+
     pub fn write(&self, addr: Addr, val: u8) -> Result<()> {
         self.with_batch(|b| b.write(addr, val))
     }
@@ -207,8 +215,8 @@ fn raw_read(io: &RawPortIo, port: u16, addr: u16) -> Result<u8> {
 /// A short-lived transaction guard holding the hardware mutex.
 /// Contains the actual low-level port read/write implementations.
 pub struct EcBatch<'a> {
-    io: std::sync::MutexGuard<'a, RawPortIo>,
-    pub rt: EcRuntime,
+    io:          std::sync::MutexGuard<'a, RawPortIo>,
+    pub rt:      EcRuntime,
     pub profile: &'static BoardProfile,
 }
 
@@ -232,6 +240,20 @@ impl<'a> EcBatch<'a> {
 
     pub fn read_abs(&self, addr: u16) -> Result<u8> {
         raw_read(&self.io, self.rt.port, addr)
+    }
+
+    pub fn read_u16_le(&self, addr: Addr) -> Result<u16> {
+        let base = self.resolve(addr);
+        let b0 = self.read_abs(base)?;
+        let b1 = self.read_abs(base + 1)?;
+        Ok(u16::from_le_bytes([b0, b1]))
+    }
+
+    pub fn read_u16_be(&self, addr: Addr) -> Result<u16> {
+        let base = self.resolve(addr);
+        let b0 = self.read_abs(base)?;
+        let b1 = self.read_abs(base + 1)?;
+        Ok(u16::from_be_bytes([b0, b1]))
     }
 
     /// Writes a single byte to the specified EC absolute register address.

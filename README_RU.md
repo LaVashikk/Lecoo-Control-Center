@@ -38,7 +38,7 @@ Lecoo Control Center - это созданный методом обратной
 | Lecoo Pro 14 Amd (H255) | N155A | IT5571-07 | Подтверждено (работает) |
 | Lecoo Pro 14 Intel (Core Ultra 5) | N155D | IT5570-02 | Работает, кроме управления яркостью кнопки питания |
 | Lecoo Pro 14 Intel (i5-13420H) | N155C | IT5570? | Вероятно, работает |
-| Lecoo Pro 16 / N161A | N161A | IT5570-02 | Только подсветка клавиатуры |
+| Lecoo Air 16 | N161A | IT5570-02 | Частично: лимиты заряда, информация о батарее, подсветка клавиатуры |
 
 **Примечание:** Теоретически это ПО может работать на других ноутбуках на базе шасси Emdoor, использующих контроллеры ITE IT5570 или IT8987, так как демон включает базовую функцию автоопределения смещения HRAM.
 
@@ -97,7 +97,8 @@ Lecoo Control Center - это созданный методом обратной
       * *Пример:* `lecoo-ctrl power perf`
   * `lecoo-ctrl charge <full|high|balanced|lifespan|desk>` - Установить пороги зарядки батареи (FlexiCharger).
       * *Пример:* `lecoo-ctrl charge desk` (Ограничивает зарядку до 40-50% для постоянной работы от сети).
-      * Запустите `lecoo-ctrl charge` без аргументов, чтобы просмотреть текущий лимит и емкость батареи.
+      * Запустите `lecoo-ctrl charge` без аргументов, чтобы просмотреть текущий лимит и уровень заряда.
+  * `lecoo-ctrl battery` - Отобразить здоровье батареи, ёмкость, потребление и число циклов.
 
 ### Управление охлаждением
 
@@ -129,7 +130,8 @@ Lecoo Control Center - это созданный методом обратной
 
 | Проект | Автор | Платформа | Стек технологий | Особенности / Примечания |
 | :--- | :--- | :--- | :--- | :--- |
-| *[Добавьте свой проект](https://github.com/LaVashikk/Lecoo-Control-Center/pulls)* | — | Windows / Linux | — | Откройте PR, чтобы добавить свой GUI |
+| [Lecoo Control Panel QML](https://github.com/Yorukazeh/Lecoo-Control-Panel-QML) | [Yorukazeh](https://github.com/Yorukazeh) | Windows / Linux | Rust / Qt 6 / QML | Удобный интерфейс, созданный на QML. |
+| *[Добавьте свой проект](https://github.com/LaVashikk/Lecoo-Control-Center/pulls)* | - | Windows / Linux | - | Откройте PR, чтобы добавить свой GUI |
 
 ## Телеметрия и сбор данных
 

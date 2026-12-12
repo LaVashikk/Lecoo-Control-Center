@@ -14,13 +14,14 @@
 
 use lecoo_types::caps::Capabilities;
 use lecoo_types::ec_types::{
-    ChargeIntent, ChargeRange, FanMode, KeyboardBacklightLevel, PowerLedMode, PowerProfile,
+    BreathConfig, ChargeIntent, ChargeRange, FanMode, KeyboardBacklightLevel, PowerLedMode, PowerProfile,
 };
+use lecoo_types::settings::OVERHEAT_DEFAULT_C;
 use lexopt::prelude::*;
 use rust_i18n::t;
 
 use crate::defs::{
-    FanTarget, ParseError, parse_fan_mode, parse_fan_target, parse_kbd_level, parse_led_mode,
+    FanTarget, ParseError, parse_fan_mode, parse_fan_target, parse_int_arg, parse_kbd_level, parse_led_mode,
     parse_power_profile, parse_u8_arg, require_arg,
 };
 
@@ -32,6 +33,9 @@ pub enum DaemonSubcommand {
     SettingsReset,
     SettingsRead,
     SettingsApply,
+    /// None turns the alarm off
+    Overheat(Option<u8>),
+    OverheatStatus,
     Version,
 }
 
@@ -44,10 +48,15 @@ pub enum CliCommand {
     Power { profile: Option<PowerProfile> },
     Fan { target: FanTarget, mode: FanMode },
     Charge { intent: Option<ChargeIntent> },
+    Battery,
     Kbd { level: Option<KeyboardBacklightLevel> },
     Led { mode: PowerLedMode },
+    LedSleep { mode: PowerLedMode },
+    LedFlash { effect: BreathConfig, duration_ms: u16 },
     Daemon(DaemonSubcommand),
     HwTest,
+    Read { addr: u16, count: u16 },
+    Write { addr: u16, val: u8 },
     Help { target: Option<String> },
     Version,
 }
@@ -69,6 +78,7 @@ pub fn parse_args(caps: Option<&Capabilities>) -> Result<CliCommand, ParseError>
     let mut min_val: Option<u8> = None;
     let mut max_val: Option<u8> = None;
     let mut rate_val: Option<f32> = None;
+    let mut for_val: Option<f32> = None;
     let mut wants_help = false;
 
     while let Some(arg) = parser
@@ -109,6 +119,16 @@ pub fn parse_args(caps: Option<&Capabilities>) -> Result<CliCommand, ParseError>
                     command: command_name.clone(),
                 })?;
                 rate_val = Some(v);
+            }
+            Long("for") => {
+                let val_str = parser
+                    .value()
+                    .map_err(|e| ParseError { message: e.to_string(), command: command_name.clone() })?;
+                let v: f32 = val_str.parse().map_err(|_| ParseError {
+                    message: "Invalid value for --for".into(),
+                    command: command_name.clone(),
+                })?;
+                for_val = Some(v);
             }
             Value(val) => {
                 let s = val.into_string().map_err(|_| ParseError {
@@ -215,6 +235,8 @@ pub fn parse_args(caps: Option<&Capabilities>) -> Result<CliCommand, ParseError>
             }
         }
 
+        "battery" => Ok(CliCommand::Battery),
+
         "kbd" => {
             if let Some(mode_str) = args.first() {
                 let level = if mode_str.eq_ignore_ascii_case("custom") {
@@ -230,14 +252,25 @@ pub fn parse_args(caps: Option<&Capabilities>) -> Result<CliCommand, ParseError>
         }
 
         "led" => {
-            let action_str = require_arg(&args, 0, "<auto|custom>", &cmd_ctx)?;
-            let mode = if action_str.eq_ignore_ascii_case("custom") {
-                let pwm = parse_u8_arg(&args, 1, "[PWM_VAL]", &cmd_ctx)?;
-                PowerLedMode::Custom(pwm)
-            } else {
-                parse_led_mode(action_str, "<auto|custom>", &cmd_ctx)?
-            };
-            Ok(CliCommand::Led { mode })
+            // no animation check here: on boards without the breath engine the daemon flashes at full brightness
+            if args.first().is_some_and(|a| a.eq_ignore_ascii_case("flash")) {
+                let effect = match args.get(1) {
+                    Some(name) => parse_preset(name, &cmd_ctx)?,
+                    None => BreathConfig::ALERT,
+                };
+                // `as` saturates, so a silly --for just clamps to 0..65 s
+                let duration_ms = (for_val.unwrap_or(1.5) * 1000.0) as u16;
+                return Ok(CliCommand::LedFlash { effect, duration_ms });
+            }
+
+            let sleep = args.first().is_some_and(|a| a.eq_ignore_ascii_case("sleep"));
+            let mode = parse_led_args(&args[sleep as usize..], &cmd_ctx)?;
+
+            // the daemon won't stop us, it would just store a mode it can never apply
+            if matches!(mode, PowerLedMode::Animation(_)) && caps.is_some_and(|c| !c.led.animation) {
+                parse_bail!(cmd_ctx, "{}", t!("err_led_no_animation"));
+            }
+            Ok(if sleep { CliCommand::LedSleep { mode } } else { CliCommand::Led { mode } })
         }
 
         "daemon" => {
@@ -263,6 +296,14 @@ pub fn parse_args(caps: Option<&Capabilities>) -> Result<CliCommand, ParseError>
                         ),
                     }
                 }
+                "overheat" => match args.get(1).map(|a| a.to_lowercase()).as_deref() {
+                    None => DaemonSubcommand::OverheatStatus,
+                    Some("on") => DaemonSubcommand::Overheat(Some(OVERHEAT_DEFAULT_C)),
+                    Some("off") => DaemonSubcommand::Overheat(None),
+                    Some(_) => {
+                        DaemonSubcommand::Overheat(Some(parse_int_arg(&args, 1, "[on|off|°C]", &cmd_ctx)?))
+                    }
+                },
                 "settings" => {
                     let action = args.get(1).ok_or_else(|| ParseError {
                         message: t!("err_missing_args", args = "  <reset|read|apply>").into(),
@@ -286,6 +327,19 @@ pub fn parse_args(caps: Option<&Capabilities>) -> Result<CliCommand, ParseError>
 
         "hwtest" => Ok(CliCommand::HwTest),
 
+        // Secret dev commands: not in help and not in `known_commands`,
+        // so a typo never suggests them either
+        "read" => {
+            let addr = parse_int_arg(&args, 0, "<ADDR>", &cmd_ctx)?;
+            let count = if args.len() > 1 { parse_int_arg(&args, 1, "[COUNT]", &cmd_ctx)? } else { 1 };
+            Ok(CliCommand::Read { addr, count })
+        }
+        "write" => {
+            let addr = parse_int_arg(&args, 0, "<ADDR>", &cmd_ctx)?;
+            let val = parse_int_arg(&args, 1, "<VAL>", &cmd_ctx)?;
+            Ok(CliCommand::Write { addr, val })
+        }
+
         _ => {
             let known_commands = [
                 "info",
@@ -294,6 +348,7 @@ pub fn parse_args(caps: Option<&Capabilities>) -> Result<CliCommand, ParseError>
                 "monitoring",
                 "fan",
                 "charge",
+                "battery",
                 "power",
                 "kbd",
                 "led",
@@ -323,4 +378,23 @@ pub fn parse_args(caps: Option<&Capabilities>) -> Result<CliCommand, ParseError>
             }
         }
     }
+}
+
+/// `<auto | custom PWM_VAL | breath PRESET>`, shared by `led` and `led sleep`
+fn parse_led_args(args: &[String], cmd_ctx: &Option<String>) -> Result<PowerLedMode, ParseError> {
+    let action = require_arg(args, 0, "<auto|custom|breath>", cmd_ctx)?;
+    match action.to_lowercase().as_str() {
+        "custom" => Ok(PowerLedMode::Custom(parse_u8_arg(args, 1, "[PWM_VAL]", cmd_ctx)?)),
+        "breath" => {
+            Ok(PowerLedMode::Animation(parse_preset(require_arg(args, 1, "<PRESET>", cmd_ctx)?, cmd_ctx)?))
+        }
+        _ => parse_led_mode(action, "<auto|custom|breath>", cmd_ctx),
+    }
+}
+
+fn parse_preset(name: &str, cmd_ctx: &Option<String>) -> Result<BreathConfig, ParseError> {
+    BreathConfig::by_name(name).ok_or_else(|| ParseError {
+        message: t!("err_invalid_value", val = name, arg = "<PRESET>").into(),
+        command: cmd_ctx.clone(),
+    })
 }

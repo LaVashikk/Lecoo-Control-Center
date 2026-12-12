@@ -5,10 +5,12 @@ use ipc::{DaemonCommand, IpcClient, IpcRequest, IpcResponse};
 use lecoo_types::caps::Capabilities;
 use lecoo_types::ec_types::{ChargeIntent, FanIndex, FanMode};
 
+mod battery;
 mod defs;
 mod help;
 mod hwtest;
 mod parser;
+mod raw;
 
 use defs::FanTarget;
 use parser::{CliCommand, DaemonSubcommand};
@@ -70,6 +72,15 @@ fn main() -> Result<()> {
     if matches!(command, CliCommand::HwTest) {
         return hwtest::run(&mut client);
     }
+    if let CliCommand::Read { addr, count } = command {
+        return raw::dump(&mut client, addr, count);
+    }
+    if matches!(command, CliCommand::Battery) {
+        return battery::run(&mut client);
+    }
+    if matches!(command, CliCommand::Daemon(DaemonSubcommand::OverheatStatus)) {
+        return print_overheat_status(&mut client);
+    }
 
     let request = match command {
         CliCommand::Info => IpcRequest::GetSystemState,
@@ -80,22 +91,29 @@ fn main() -> Result<()> {
             let update_rate = (rate.unwrap_or(1.0) * 1000.0) as u64;
             println!("{}", t!("msg_monitoring_start", rate = update_rate));
             loop {
-                let IpcResponse::Temps { cpu_c: cpu, sys_c: system } =
-                    client.request(&IpcRequest::GetTemperatures)?
-                else {
-                    unreachable!()
-                };
-                let IpcResponse::FanRpm { cpu: cpu_fan, gpu: gpu_fan } =
-                    client.request(&IpcRequest::GetFansRPM)?
-                else {
-                    unreachable!()
+                // asks the daemon to sample at our --rate while we watch, it won't go below 1 s
+                let live = Some(update_rate.min(u16::MAX as u64) as u16);
+                let req = IpcRequest::GetMetrics { live, since: None };
+                let last = match client.request(&req)? {
+                    IpcResponse::Metrics(m) => m.last,
+                    IpcResponse::Error(err) => exit_with_error(err),
+                    other => anyhow::bail!("Unexpected response: {other:?}"),
                 };
 
-                print!(
-                    "\r{}      ",
-                    t!("msg_monitoring_loop", cpu = cpu, sys = system, cpu_f = cpu_fan, gpu_f = gpu_fan)
-                );
-                io::stdout().flush().unwrap();
+                // None only right after the daemon starts, before its first tick
+                if let Some(s) = last {
+                    print!(
+                        "\r{}      ",
+                        t!(
+                            "msg_monitoring_loop",
+                            cpu = s.cpu_c,
+                            sys = s.sys_c,
+                            cpu_f = s.cpu_fan_rpm,
+                            gpu_f = s.gpu_fan_rpm
+                        )
+                    );
+                    io::stdout().flush().unwrap();
+                }
                 std::thread::sleep(std::time::Duration::from_millis(update_rate));
             }
         }
@@ -131,6 +149,8 @@ fn main() -> Result<()> {
         },
 
         CliCommand::Led { mode } => IpcRequest::SetLedMode(mode),
+        CliCommand::LedFlash { effect, duration_ms } => IpcRequest::FlashLed { effect, duration_ms },
+        CliCommand::LedSleep { mode } => IpcRequest::DaemonCommand(DaemonCommand::SetLedOnSleep(mode)),
 
         CliCommand::Daemon(sub) => match sub {
             DaemonSubcommand::TelemetryEnable => {
@@ -143,10 +163,18 @@ fn main() -> Result<()> {
             DaemonSubcommand::SettingsReset => IpcRequest::DaemonCommand(DaemonCommand::RestoreDefaults),
             DaemonSubcommand::SettingsRead => IpcRequest::DaemonCommand(DaemonCommand::GetSettings),
             DaemonSubcommand::SettingsApply => IpcRequest::DaemonCommand(DaemonCommand::ApplySettings),
+            DaemonSubcommand::Overheat(c) => IpcRequest::DaemonCommand(DaemonCommand::SetOverheatAlert(c)),
+            DaemonSubcommand::OverheatStatus => unreachable!(),
             DaemonSubcommand::Version => IpcRequest::GetSystemState,
         },
 
-        CliCommand::Help { .. } | CliCommand::Version | CliCommand::HwTest => unreachable!(),
+        CliCommand::Write { addr, val } => IpcRequest::DaemonCommand(DaemonCommand::Write(addr, val)),
+
+        CliCommand::Help { .. }
+        | CliCommand::Version
+        | CliCommand::HwTest
+        | CliCommand::Read { .. }
+        | CliCommand::Battery => unreachable!(),
     };
 
     let res: IpcResponse = client.request(&request)?;
@@ -211,21 +239,15 @@ fn main() -> Result<()> {
 
         IpcResponse::Capabilities(c) => println!("{:#?}", c),
 
+        // `read` and `battery` send their own requests and print the answers themselves
+        // nothing in the CLI asks for Metrics yet
+        IpcResponse::Byte(_) | IpcResponse::BatteryInfo(_) | IpcResponse::Metrics(_) => unreachable!(),
+
         IpcResponse::TelemetryDisabledInfo => {
             println!("{}", t!("resp_telemetry_disabled"));
         }
 
-        IpcResponse::Error(err) => {
-            if let Some(info) = err.unsupported {
-                println!("{}", t!("msg_unsupported_title", board = info.board));
-                println!("{}", t!("msg_unsupported_hint"));
-            } else if err.code == ipc::ErrorCode::Precondition {
-                println!("{}", t!("msg_precondition", reason = err.message));
-            } else {
-                eprintln!("{}{}{}", help::err_red(), t!("msg_error", msg = err.message), help::err_reset());
-            }
-            std::process::exit(1);
-        }
+        IpcResponse::Error(err) => exit_with_error(err),
 
         IpcResponse::Settings(s) => println!("{:#?}", s),
 
@@ -235,4 +257,37 @@ fn main() -> Result<()> {
     }
 
     Ok(())
+}
+
+/// The threshold lives in the daemon settings, no dedicated request for it
+fn print_overheat_status(client: &mut IpcClient) -> Result<()> {
+    match client.request(&IpcRequest::DaemonCommand(DaemonCommand::GetSettings))? {
+        IpcResponse::Settings(s) => match s.overheat_alert_c {
+            Some(c) => println!("{}", t!("resp_overheat_on", c = c)),
+            None => println!("{}", t!("resp_overheat_off")),
+        },
+        IpcResponse::Error(err) => exit_with_error(err),
+        other => anyhow::bail!("Unexpected response: {other:?}"),
+    }
+    Ok(())
+}
+
+// --dump-profile only reads, so it's fine on any board
+// No --profile = the daemon serves Unsupported forever and never gets to the dump
+// N155A is just the reference map, the raw addresses and values are what we need
+#[cfg(windows)]
+const DUMP_CMD: &str = "lecoo-ec-daemon.exe --profile N155A --dump-profile";
+#[cfg(not(windows))]
+const DUMP_CMD: &str = "sudo lecoo-ec-daemon --profile N155A --dump-profile";
+
+pub(crate) fn exit_with_error(err: ipc::IpcError) -> ! {
+    if let Some(info) = err.unsupported {
+        println!("{}", t!("msg_unsupported_title", board = info.board));
+        println!("{}", t!("msg_unsupported_hint", cmd = DUMP_CMD));
+    } else if err.code == ipc::ErrorCode::Precondition {
+        println!("{}", t!("msg_precondition", reason = err.message));
+    } else {
+        eprintln!("{}{}{}", help::err_red(), t!("msg_error", msg = err.message), help::err_reset());
+    }
+    std::process::exit(1);
 }

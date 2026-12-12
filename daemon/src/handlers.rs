@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use crate::{
     ec::{self, EcDevice},
     telemetry,
@@ -98,12 +100,25 @@ pub fn do_work(req: &IpcRequest) -> IpcResponse {
         IpcRequest::GetPowerProfile => get_power_profile(ec),
         IpcRequest::GetKeyboardBacklight => get_keyboard_backlight(ec),
         IpcRequest::GetChargeStatus => get_charge_status(ec),
+        IpcRequest::GetBatteryInfo => get_battery_info(ec),
+        // todo: `since` once there is history to page through, for now it's always the latest sample
+        IpcRequest::GetMetrics { live, since: _ } => {
+            // todo: move to func
+            if let Some(ms) = live {
+                crate::metrics::watch(std::time::Duration::from_millis(*ms as u64));
+            }
+            crate::metrics::METRICS
+                .lock()
+                .map(|m| IpcResponse::Metrics(m.clone()))
+                .map_err(|_| anyhow!("Metrics lock poisoned"))
+        }
 
         // SETTERS:
         IpcRequest::SetPowerProfile(profile) => set_power_profile(ec, profile),
         IpcRequest::SetFanMode { fan, mode } => set_fan_mode(ec, fan, mode),
         IpcRequest::SetKeyboardBacklight(level) => set_keyboard_backlight(ec, level),
         IpcRequest::SetLedMode(mode) => set_led_mode(ec, mode),
+        IpcRequest::FlashLed { effect, duration_ms } => flash_led(ec, effect, *duration_ms),
         IpcRequest::SetChargeIntent(intent) => set_charge_intent(ec, intent),
         IpcRequest::SetChargeLimit(limit) => set_charge_limit_legacy(ec, limit),
 
@@ -154,8 +169,35 @@ fn process_daemon_command(ec: &EcDevice, command: &DaemonCommand) -> Result<IpcR
         DaemonCommand::GetCapabilities => {
             Ok(IpcResponse::Capabilities(Box::new(ec.profile.caps(crate::VERSION))))
         }
+        DaemonCommand::SetOverheatAlert(c) => {
+            get_state()?.overheat_alert_c = *c;
+            Ok(IpcResponse::Success)
+        }
+        DaemonCommand::SetLedOnSleep(mode) => {
+            get_state()?.led_on_sleep = *mode;
+            Ok(IpcResponse::Success)
+        }
+        DaemonCommand::Read(addr) => Ok(IpcResponse::Byte(ec.read_abs(*addr)?)),
+        #[cfg(feature = "unsafe_write_using_ipc")]
+        DaemonCommand::Write(addr, val) => {
+            log::warn!("Raw IPC write: {addr:#06X} = {val:#04X}");
+            ec.write(ec::Addr::Reg(*addr), *val)?;
+            Ok(IpcResponse::Success)
+        }
+        #[cfg(not(feature = "unsafe_write_using_ipc"))]
+        DaemonCommand::Write(..) => Ok(IpcResponse::Error(IpcError::new(
+            ErrorCode::UnsupportedRequest,
+            "Daemon was built without unsafe_write_using_ipc",
+            None,
+        ))),
 
-        _ => todo!(),
+        DaemonCommand::ActivateProcessSuspend(_) => todo!(),
+        DaemonCommand::RunPrepareShutdown => todo!(),
+        DaemonCommand::RunPrepareSuspend => todo!(),
+        DaemonCommand::RunPrepareResume => todo!(),
+        DaemonCommand::Unknown => {
+            Ok(IpcResponse::Error(IpcError::new(ErrorCode::UnsupportedRequest, "", None)))
+        }
     }
 }
 
@@ -163,7 +205,7 @@ fn process_daemon_command(ec: &EcDevice, command: &DaemonCommand) -> Result<IpcR
 
 fn get_charge_status(ec: &EcDevice) -> Result<IpcResponse> {
     let desired = get_state()?.charge;
-    let (effective, thresholds) = ec::effective_charge(ec)?;
+    let (effective, thresholds) = ec::effective_for(ec, &desired)?;
 
     let pending = if effective == desired {
         None
@@ -217,6 +259,18 @@ fn get_charge_limit(ec: &EcDevice) -> Result<IpcResponse> {
     let (min, max) = ec::read_charge_limit(ec)?;
     let current = ec::read_battery_rsoc(ec)?;
     Ok(IpcResponse::ChargeLimit { min, max, current })
+}
+
+fn get_battery_info(ec: &EcDevice) -> Result<IpcResponse> {
+    if ec.profile.battery_gauge.is_none() {
+        return Ok(IpcResponse::Error(IpcError::new(
+            ErrorCode::UnsupportedHardware,
+            "Battery gauge is not supported on this board",
+            None,
+        )));
+    }
+    let info = ec::read_battery_info(ec)?;
+    Ok(IpcResponse::BatteryInfo(info))
 }
 
 fn get_power_profile(ec: &EcDevice) -> Result<IpcResponse> {
@@ -293,5 +347,11 @@ fn set_led_mode(ec: &EcDevice, mode: &PowerLedMode) -> Result<IpcResponse> {
     ec::apply_led_mode(ec, mode)?;
     let mut state = get_state()?;
     state.led_mode = *mode;
+    Ok(IpcResponse::Success)
+}
+
+fn flash_led(ec: &'static EcDevice, effect: &BreathConfig, duration_ms: u16) -> Result<IpcResponse> {
+    let restore = get_state()?.led_mode;
+    ec::flash_led(ec, *effect, Duration::from_millis(duration_ms as u64), restore)?;
     Ok(IpcResponse::Success)
 }

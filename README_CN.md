@@ -41,7 +41,7 @@ CN [中文 Readme 在这](README_RU.md)
 | Lecoo Pro 14 Amd (H255) | N155A | IT5571-07 | 确认支持 |
 | Lecoo Pro 14 Intel (Core Ultra 5) | N155D | IT5570-02 | 支持除了电源LED控制以外的其他功能 |
 | Lecoo Pro 14 Intel (i5-13420H) | N155C | IT5570? | 可能支持 |
-| Lecoo Pro 16 / N161A | N161A | IT5570-02 | 仅支持键盘背光 |
+| Lecoo Air 16 | N161A | IT5570-02 | 部分支持：充电控制、电池信息、键盘背光 |
 
 **注意：** 本软件理论上可能适用于其他使用ITE IT5570或IT8987嵌入式控制器的基于Emdoor的笔记本电脑，因为守护进程包含基本的HRAM偏移自动检测功能。
 
@@ -100,7 +100,8 @@ CN [中文 Readme 在这](README_RU.md)
       * *示例：* `lecoo-ctrl power perf`
   * `lecoo-ctrl charge <full|high|balanced|lifespan|desk>` - 设置电池充电阈值（FlexiCharger）。
       * *示例：* `lecoo-ctrl charge desk`（限制充电至40-50%，适用于永久AC使用）。
-      * 运行不带参数的`lecoo-ctrl charge`以查看当前限制和电池容量。
+      * 运行不带参数的`lecoo-ctrl charge`以查看当前限制和电量。
+  * `lecoo-ctrl battery` - 显示电池健康度、容量、功率和循环次数。
 
 ### 温度控制
 
@@ -132,7 +133,8 @@ CN [中文 Readme 在这](README_RU.md)
 
 | 项目 | 作者 | 平台 | 技术栈 | 特性 / 备注 |
 | :--- | :--- | :--- | :--- | :--- |
-| *[添加你的项目](https://github.com/LaVashikk/Lecoo-Control-Center/pulls)* | — | Windows / Linux | — | 提交 PR 添加您的 GUI 前端 |
+| [Lecoo Control Panel QML](https://github.com/Yorukazeh/Lecoo-Control-Panel-QML) | [Yorukazeh](https://github.com/Yorukazeh) | Windows / Linux | Rust / Qt 6 / QML | 基于QML构建的界面，易于使用 |
+| *[添加你的项目](https://github.com/LaVashikk/Lecoo-Control-Center/pulls)* | - | Windows / Linux | - | 提交 PR 添加您的 GUI 前端 |
 
 ## 遥测与数据收集
 
