@@ -31,7 +31,10 @@
         "lecoo-ctrl"
       ];
 
-      packageFlags = builtins.concatMap (name: [ "-p" name ]) binaryPackages;
+      packageFlags = builtins.concatMap (name: [
+        "-p"
+        name
+      ]) binaryPackages;
 
       perSystem =
         system:
@@ -117,7 +120,8 @@
           imports = [ ./nixos-module.nix ];
 
           services.lecoo-control-center.package =
-            lib.mkDefault self.packages.${pkgs.stdenv.hostPlatform.system}.lecoo-control-center;
+            lib.mkDefault
+              self.packages.${pkgs.stdenv.hostPlatform.system}.lecoo-control-center;
         };
     };
 }
