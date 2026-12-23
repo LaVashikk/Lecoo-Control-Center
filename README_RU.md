@@ -131,6 +131,7 @@ Lecoo Control Center - это созданный методом обратной
 | Проект | Автор | Платформа | Стек технологий | Особенности / Примечания |
 | :--- | :--- | :--- | :--- | :--- |
 | [Lecoo Control Panel QML](https://github.com/Yorukazeh/Lecoo-Control-Panel-QML) | [Yorukazeh](https://github.com/Yorukazeh) | Windows / Linux | Rust / Qt 6 / QML | Удобный интерфейс, созданный на QML. |
+| [Lecoo Control Center GUI](https://github.com/ydye7282/lecoo-control-gui) | [ydye7282](https://github.com/ydye7282) | Windows | Python / PySide6 (Qt 6) | Двуязычный интерфейс (EN/ZH), светлая/тёмная темы, запуск без UAC, установка/обновление `lecoo-ctrl` в один клик и автоматизация AC/DC. |
 | *[Добавьте свой проект](https://github.com/LaVashikk/Lecoo-Control-Center/pulls)* | - | Windows / Linux | - | Откройте PR, чтобы добавить свой GUI |
 
 ## Телеметрия и сбор данных

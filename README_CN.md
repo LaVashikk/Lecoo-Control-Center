@@ -134,6 +134,7 @@ CN [中文 Readme 在这](README_RU.md)
 | 项目 | 作者 | 平台 | 技术栈 | 特性 / 备注 |
 | :--- | :--- | :--- | :--- | :--- |
 | [Lecoo Control Panel QML](https://github.com/Yorukazeh/Lecoo-Control-Panel-QML) | [Yorukazeh](https://github.com/Yorukazeh) | Windows / Linux | Rust / Qt 6 / QML | 基于QML构建的界面，易于使用 |
+| [Lecoo Control Center GUI](https://github.com/ydye7282/lecoo-control-gui) | [ydye7282](https://github.com/ydye7282) | Windows | Python / PySide6 (Qt 6) | 中英双语、浅色/深色主题、免 UAC 启动、一键安装/更新 `lecoo-ctrl` 及 AC/DC 供电联动。 |
 | *[添加你的项目](https://github.com/LaVashikk/Lecoo-Control-Center/pulls)* | - | Windows / Linux | - | 提交 PR 添加您的 GUI 前端 |
 
 ## 遥测与数据收集
