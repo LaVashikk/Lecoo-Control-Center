@@ -135,6 +135,7 @@ Developers of third-party GUIs are welcome to submit a Pull Request to list thei
 | :--- | :--- | :--- | :--- | :--- |
 | [Lecoo Control Panel QML](https://github.com/Yorukazeh/Lecoo-Control-Panel-QML) | [Yorukazeh](https://github.com/Yorukazeh) | Windows / Linux | Rust / Qt 6 / QML | An easy-to-use interface built with QML. |
 | [Lecoo Panel](https://github.com/Kip-21/Lecoo-Panel) | [Kip-21](https://github.com/Kip-21) | Windows | C# / WinForms | Preview for `lecoo-ctrl` v0.6.0 (N155A). |
+| [Lecoo Control Center GUI](https://github.com/ydye7282/lecoo-control-gui) | [ydye7282](https://github.com/ydye7282) | Windows | Python / PySide6 (Qt 6) | Bilingual (EN/ZH), light/dark themes, UAC-free elevation, one-click `lecoo-ctrl` installer/updater, and AC/DC automation. |
 | *[Submit your GUI](https://github.com/LaVashikk/Lecoo-Control-Center/pulls)* | - | Windows / Linux | - | Open a PR to add your GUI frontend. Because im lazy do it myself ;p |
 
 ## Telemetry & Data Collection
